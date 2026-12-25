@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rhp-reader"
+dynamic = ["version"]
+description = "Turn an Indian IPO prospectus (RHP) into structured data"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Kashyap Raval" }]
+requires-python = ">=3.10"
+keywords = ["ipo", "rhp", "red herring prospectus", "sebi", "nse", "bse", "pdf", "parser", "india"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Financial and Insurance Industry",
+  "Programming Language :: Python :: 3",
+  "Topic :: Office/Business :: Financial",
+  "Topic :: Text Processing",
+  "Typing :: Typed",
+]
+dependencies = ["pypdf>=4.0,<7"]
+
+[project.optional-dependencies]
+ocr = ["pymupdf>=1.24.3", "pytesseract>=0.3.10", "pillow>=10"]
+dev = ["pytest>=8", "reportlab>=4.0", "ruff>=0.6"]
+
+[project.scripts]
+rhp-reader = "rhp_reader.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/kashyapravalkz/rhp-reader"
+Issues = "https://github.com/kashyapravalkz/rhp-reader/issues"
+Changelog = "https://github.com/kashyapravalkz/rhp-reader/blob/main/CHANGELOG.md"
+
+[tool.hatch.version]
+path = "src/rhp_reader/__init__.py"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 160
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
