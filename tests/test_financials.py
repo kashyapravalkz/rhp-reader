@@ -107,11 +107,11 @@ Restated profit for the year 448 371
     assert resolve_units(fin, None, 200, None, None, d) is None and d.fields["financials"] == "UNIT_UNKNOWN"
 
 
-def test_mislabelled_unit_is_corrected_by_pe_cross_check():
+def test_stated_unit_that_does_not_fit_is_rejected_not_changed():
     d = Diagnostics()
     fin = extract_financials(CONSOLIDATED_LAKH.replace("(Amount in ₹ lakh, unless otherwise stated)", "(₹ in crore)"), d)
-    assert resolve_units(fin, 11.2, 200, 400, 900, d) == 0.01
-    assert d.problems[-1]["code"] == "UNIT_CORRECTED"
+    assert resolve_units(fin, 11.2, 200, 400, 900, d) is None
+    assert d.fields["financials"] == "SANITY_REJECTED"
 
 
 def test_scrr_minimum_offer_rule():
@@ -134,3 +134,50 @@ def test_impossible_numbers_are_rejected(revenue, profit):
     diag = Diagnostics()
     years, table = build_financials(extract_financials(text, diag), 1.0, diag)
     assert years is None and len(table) == 3 and diag.fields["financials"] == "SANITY_REJECTED"
+
+
+LENDER_PAGES = """SUMMARY OF RESTATED STATEMENT OF PROFIT AND LOSS
+(all amounts are in ₹ millions)
+Particulars For the six months
+period ended
+September 30,
+2026
+For the
+Financial Year
+ended March
+31, 2026
+For the year
+ended
+March 31, 2025
+Revenue from operations
+Interest income 900.00 1,700.00 1,300.00
+Fees 100.00 300.00 200.00
+Total revenue from operations 1,000.00 2,000.00 1,500.00
+Share of net profit of associates 1.10 2.20 3.30
+Restated profit for the period/year (VII + VIII = IX) 110.00 240.00 (150.00)
+(a) Basic 1.10* 2.40 (1.50)
+\fKEY PERFORMANCE INDICATORS OF A PEER
+Revenue from operations (₹ million) 7,000.00 8,000.00 9,000.00
+EBITDA (₹ million) 700.00 800.00 900.00
+\fKEY PERFORMANCE INDICATORS
+Revenue from operations(1) ₹ in
+million
+1,000.00 2,000.00 1,500.00
+EBITDA(2) ₹ in
+million
+310.00 620.00 410.00
+"""
+
+
+def test_layouts_seen_in_real_prospectuses():
+    """Wrapped headers, plural units, revenue split into lines, associates' profit, lettered EPS rows, EBITDA on another page."""
+    d = Diagnostics()
+    fin = extract_financials(LENDER_PAGES, d)
+    assert fin["unit"] == "millions" and fin["labels_known"]
+    assert fin["years"] == {26: {"revenue": 2000.0, "pat": 240.0, "eps": 2.4, "ebitda": 620.0},
+                            25: {"revenue": 1500.0, "pat": -150.0, "eps": -1.5, "ebitda": 410.0}}
+
+
+def test_row_that_does_not_line_up_with_the_header_is_left_out():
+    text = LENDER_PAGES.replace("(a) Basic 1.10* 2.40 (1.50)", "(a) Basic 2.40 (1.50)")
+    assert all(row.get("eps") is None for row in extract_financials(text, Diagnostics())["years"].values())

@@ -16,13 +16,19 @@ def _show(value: float | None, prefix: str = "", suffix: str = "") -> str:
     return "not read" if value is None else f"{prefix}{value:,.2f}{suffix}"
 
 
+def _part(amount: float | None, shares: int | None) -> str:
+    return f"{shares:,} shares, amount not fixed" if amount is None and shares else _show(amount)
+
+
 def format_rhp(result: RhpResult) -> str:
     offer = result.offer
     lines = [result.reason, "",
-             f"Offer size      {_show(offer.total_cr, 'Rs ', ' cr')}  (fresh {_show(offer.fresh_cr)}, offer for sale {_show(offer.ofs_cr)})",
+             f"Offer size      {_show(offer.total_cr, 'Rs ', ' cr')}  (fresh {_part(offer.fresh_cr, offer.fresh_shares)}, "
+             f"offer for sale {_part(offer.ofs_cr, offer.ofs_shares)})",
              f"Basic EPS       {_show(result.eps_basic, 'Rs ')}" + (f"  ({result.eps_year})" if result.eps_year else ""),
              f"P/E, upper band {_show(result.pe_at_upper_band)}",
-             f"Market cap      {_show(result.market_cap_cr, 'Rs ', ' cr')}"]
+             "Market cap      " + ("not stated until the price is fixed" if result.fields.get("market_cap") == "NOT_STATED"
+                                   else _show(result.market_cap_cr, "Rs ", " cr"))]
     if result.financials:
         lines += ["", f"Restated financials, Rs crore ({result.financials_basis})", f"  {'Year':<10}{'Revenue':>12}{'EBITDA':>12}{'PAT':>12}"]
         lines += [f"  {y.label:<10}{y.revenue_cr:>12,.2f}{'-' if y.ebitda_cr is None else format(y.ebitda_cr, ',.2f'):>12}{y.pat_cr:>12,.2f}"

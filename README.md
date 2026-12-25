@@ -10,11 +10,12 @@ A Red Herring Prospectus (RHP) is a PDF of several hundred pages. `rhp-reader` f
 
 | Field | From |
 |---|---|
-| Fresh issue, offer for sale and total size | Cover page |
+| Fresh issue and offer for sale: amounts and share counts | Cover pages |
 | Basic EPS, and P/E at the upper price band | Basis for Offer Price |
-| Revenue, EBITDA and profit for each full year | Restated financial information |
+| Revenue, profit and EPS for each full year | Restated statement of profit and loss |
+| EBITDA for each full year | Key performance indicators |
 | P/E of listed peers | Basis for Offer Price |
-| Market cap at the upper price band | The sentence that states it |
+| Market cap at the upper price band | Final prospectus only; an RHP is filed before the price is fixed |
 | Anchor investors, shares and amounts | Anchor allocation notice (a separate PDF) |
 
 Amounts are converted to Rs crore, whether the RHP uses lakh, million or crore.
@@ -51,7 +52,7 @@ result.fields                     # {"document": "OK", "offer": "OK", "peers": "
 result.reason                     # "Read."
 ```
 
-`upper_band` is needed for the P/E, and for offer amounts the RHP prints as `[●]`.
+`upper_band` is needed for the P/E, and for offer amounts the RHP prints as `[●]`. Without it you still get the share counts.
 
 ## When something can't be read
 
@@ -60,6 +61,8 @@ Each field is read on its own, so one odd table doesn't lose the rest. A field t
 | Code | Meaning |
 |---|---|
 | `SECTION_NOT_FOUND`, `HEADER_NOT_FOUND`, `ROW_NOT_FOUND` | The table is missing or has an unfamiliar layout |
+| `NEEDS_UPPER_BAND` | An offer amount is printed as `[●]`; pass `upper_band` |
+| `NOT_STATED` | The value isn't in an RHP yet |
 | `UNIT_UNKNOWN` | The RHP doesn't state lakh, million or crore, and the numbers don't settle it |
 | `SANITY_REJECTED` | The numbers contradict each other, such as profit above revenue |
 | `SCANNED_NO_TEXT` | The PDF is images only; see below |
@@ -73,19 +76,22 @@ pip install "rhp-reader[ocr] @ git+https://github.com/kashyapravalkz/rhp-reader"
 
 ## How well it works
 
-The tests use invented documents in the standard SEBI layout. Real layouts vary.
+Version 0.2.0 was run on 10 RHPs filed with SEBI in December 2026, and each value was compared with the number printed in the PDF. A field counts only if every year or every peer was right.
 
-An earlier version of these rules was run on 11 real RHPs on 18 December 2026, inside the project this came from. "Found" means the value passed the built-in checks. It was not compared with the PDF by hand.
-
-| Field | Found |
+| Field | Right |
 |---|---|
-| Document opened | 11 of 11 |
-| Peer P/E | 10 of 11 |
-| Restated financials | 9 of 11 |
-| Basic EPS | 5 of 11 |
-| Market cap | 0 of 11 |
+| Offer size and share counts | 10 of 10 |
+| Basic EPS | 10 of 10 |
+| Revenue, 3 years | 10 of 10 |
+| Profit, 3 years | 10 of 10 |
+| Peer P/E, every peer | 10 of 10 |
+| EBITDA, 3 years | 9 of 10; the tenth, a lender, was left empty |
 
-Market cap and EPS wording are the biggest gaps, and good places to [contribute](CONTRIBUTING.md).
+These are the same 10 files the rules were improved on, so expect more gaps on other RHPs. Reading all 10 (about 5,600 pages) took 17 seconds.
+
+The anchor notice reader has only been tested on invented documents.
+
+If an RHP reads wrongly, please [report it](CONTRIBUTING.md). That is the most useful help.
 
 ## What it doesn't do
 

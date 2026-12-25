@@ -1,4 +1,4 @@
-"""Text of an RHP: opens the PDF (or the zip an exchange ships it in) and reads only the chapters that matter."""
+"""Text of an RHP: opens the PDF, or the zip an exchange ships it in, and reads every page."""
 
 from __future__ import annotations
 
@@ -8,28 +8,20 @@ import zipfile
 from collections.abc import Callable
 from typing import Any
 
-from pypdf import PdfReader
+import pypdfium2 as pdfium
 
 from .diagnostics import Diagnostics
 
 OcrFunction = Callable[[bytes, list[int]], "str | None"]  # (pdf bytes, zero-based page numbers) -> text
 
-SECTION_TITLES = (
-    r"basis\s+for\s+(?:the\s+)?(?:offer|issue)\s+price",
-    r"summary\s+of\s+(?:the\s+)?(?:restated|financial)",
-    r"restated\s+(?:consolidated\s+)?(?:summary|financial)",
-    r"the\s+offer|the\s+issue",
-    r"capital\s+structure",
-    r"objects\s+of\s+the\s+(?:offer|issue)",
-    r"offer\s+document\s+summary|summary\s+of\s+the\s+offer\s+document",
-)
-COVER_PAGES = range(4)  # the fresh issue / offer for sale amounts are on the cover
-PAGES_PER_SECTION = 18
-MAX_PAGES = 700
-MAX_OCR_PAGES = 60
+MAX_PAGES = 2000
+MAX_OCR_PAGES = 200
 MIN_CHARS_PER_PAGE = 40  # fewer than this on average means the pages are images
 MIN_OCR_CHARS = 200
+OCR_DPI = 200
+POINTS_PER_INCH = 72
 MAX_UNZIPPED_BYTES = 300 * 1024 * 1024  # refuses zip bombs; real RHPs are far smaller
+_PRINTED_PAGE_NUMBER = re.compile(r"\A\s*\d{1,3}[ \t]*\n|\n[ \t]*\d{1,3}\s*\Z")
 
 
 def unzip_pdf(data: bytes) -> bytes:
@@ -46,62 +38,41 @@ def unzip_pdf(data: bytes) -> bytes:
         return archive.read(largest)
 
 
-def _section_starts(reader: PdfReader) -> set[int]:
-    """Pages where the needed chapters start, from the PDF's bookmarks."""
-    starts: set[int] = set()
-
-    def walk(items: Any) -> None:
-        for item in items or []:
-            if isinstance(item, list):
-                walk(item)
-                continue
-            try:
-                if any(re.search(rx, str(item.title or ""), re.I) for rx in SECTION_TITLES):
-                    page = reader.get_destination_page_number(item)
-                    if page is not None and page >= 0:
-                        starts.add(page)
-            except Exception:  # one broken bookmark must not stop the read
-                continue
-
-    try:
-        walk(reader.outline)
-    except Exception:  # damaged outline: the caller reads the whole document instead
-        return set()
-    return starts
+def _clean_page(text: str) -> str:
+    """One page with plain line ends and hyphens, without its printed page number (it would look like a table value)."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\ufffe", "-").replace("\x02", "-").replace("\f", "\n")
+    return _PRINTED_PAGE_NUMBER.sub("\n", text)
 
 
 def pdf_text(pdf: bytes) -> str:
-    """Text of the chapters the parsers need, pages joined by form feeds. Reads the whole PDF when it has no bookmarks."""
-    reader = PdfReader(io.BytesIO(pdf))
-    page_count = len(reader.pages)
-    starts = _section_starts(reader)
-    if starts:
-        wanted = {p for s in starts for p in range(s, min(page_count, s + PAGES_PER_SECTION))}
-        pages = sorted(wanted | {p for p in COVER_PAGES if p < page_count})
-    else:
-        pages = list(range(min(page_count, MAX_PAGES)))
-    texts = []
-    for number in pages:
-        try:
-            texts.append(reader.pages[number].extract_text() or "")
-        except Exception:  # one unreadable page must not lose the others
-            texts.append("")
-    return "\f".join(texts)
+    """Text of every page, joined by form feeds."""
+    document = pdfium.PdfDocument(pdf)
+    try:
+        texts = []
+        for number in range(min(len(document), MAX_PAGES)):
+            try:
+                page = document[number]
+                text_page = page.get_textpage()
+                texts.append(_clean_page(text_page.get_text_bounded()))
+                text_page.close()
+                page.close()
+            except pdfium.PdfiumError:  # one unreadable page must not lose the others
+                texts.append("")
+        return "\f".join(texts)
+    finally:
+        document.close()
 
 
 def tesseract_ocr(pdf: bytes, pages: list[int]) -> str | None:
-    """OCR with PyMuPDF and Tesseract. Needs `pip install rhp-reader[ocr]` and the Tesseract program."""
-    import pymupdf
+    """OCR with Tesseract. Needs `pip install rhp-reader[ocr]` and the Tesseract program."""
     import pytesseract
-    from PIL import Image
 
-    texts = []
-    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
-        for number in pages:
-            if number < doc.page_count:
-                pix = doc[number].get_pixmap(dpi=200)
-                texts.append(pytesseract.image_to_string(Image.frombytes("RGB", (pix.width, pix.height), pix.samples)))
-    return "\f".join(texts)
+    document = pdfium.PdfDocument(pdf)
+    try:
+        return "\f".join(pytesseract.image_to_string(document[number].render(scale=OCR_DPI / POINTS_PER_INCH).to_pil())
+                         for number in pages if number < len(document))
+    finally:
+        document.close()
 
 
 def read_document(data: bytes, diag: Diagnostics, ocr: OcrFunction | None = None) -> tuple[str | None, dict[str, Any]]:
@@ -117,7 +88,7 @@ def read_document(data: bytes, diag: Diagnostics, ocr: OcrFunction | None = None
             diag.bad("document", "BAD_PDF", "the zip has no PDF inside")
             return None, info
         text = pdf_text(pdf)
-    except Exception as exc:  # pypdf raises many types on damaged files; the caller needs one clear status
+    except Exception as exc:  # damaged files raise several types; the caller needs one clear status
         diag.bad("document", "BAD_PDF", type(exc).__name__)
         return None, info
     pages = text.split("\f")

@@ -49,9 +49,11 @@ def read_anchor_allocation(source: bytes | str | PathLike[str], upper_band: floa
 
 def _read_offer(text: str, upper_band: float | None, diag: Diagnostics) -> Offer:
     notes: list[str] = []
-    offer = Offer(**parse_offer(text, upper_band, notes))
+    offer = parse_offer(text, upper_band, notes)
     if offer.total_cr:
         diag.ok("offer", "; ".join(notes))
+    elif offer.fresh_shares or offer.ofs_shares:
+        diag.bad("offer", "NEEDS_UPPER_BAND", "an amount is printed as [●]; the share count was read")
     else:
         diag.bad("offer", "SECTION_NOT_FOUND", "no complete 'fresh issue / offer for sale ... aggregating up to' amounts on the cover")
     return offer
@@ -95,8 +97,12 @@ def _parse(text: str, company: str, upper_band: float | None, diag: Diagnostics,
     if pe and eps["pe_stated"]:
         checks.append({"check": "P/E from EPS matches the stated P/E", "ok": abs(pe / eps["pe_stated"] - 1) <= STATED_PE_TOLERANCE,
                        "detail": f"computed {pe} vs stated {eps['pe_stated']}"})
+    statement_eps = next((year.eps for year in years if year.label == eps["eps_year"]), None)
+    if statement_eps is not None:
+        checks.append({"check": "EPS matches the restated statement", "ok": abs(eps["eps_basic"] - statement_eps) <= 0.011,
+                       "detail": f"{eps['eps_basic']} vs {statement_eps}"})
     if market_cap is None:
-        diag.bad("market_cap", "SECTION_NOT_FOUND", "no 'market capitalisation at the upper end' sentence")
+        diag.bad("market_cap", "NOT_STATED", "an RHP is filed before the price is fixed; the final prospectus states it")
     else:
         diag.ok("market_cap")
         if pe and years and years[-1].pat_cr > 0:

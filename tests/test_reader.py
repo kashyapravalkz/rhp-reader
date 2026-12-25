@@ -9,7 +9,7 @@ import zipfile
 import pytest
 
 from rhp_reader import __version__, parse_text, read_anchor_allocation, read_rhp
-from rhp_reader.cli import main
+from rhp_reader.cli import format_rhp, main
 
 COMPANY = "Example Engineering Limited"
 
@@ -42,10 +42,11 @@ def test_path_and_zip_give_the_same_result(pdf, rhp_text, tmp_path):
     assert read_rhp(zipped(cover_pdf=pdf("short"), rhp_pdf=data, notes_txt=b"x"), COMPANY, 200).offer == expected
 
 
-def test_bookmarks_limit_the_pages_read(pdf, rhp_text):
-    pages = ["cover"] * 5 + [rhp_text] + ["filler text " * 20] * 60
-    result = read_rhp(pdf("\f".join(pages), {5: "BASIS FOR OFFER PRICE"}), COMPANY, 200)
-    assert result.document["pages_read"] < 30 and result.eps_basic == 11.2
+def test_tables_deep_in_a_long_document_are_found(pdf, rhp_text):
+    """Bookmarks were once used to skip pages; real RHPs often have none, or have wrong ones."""
+    pages = ["cover"] * 5 + ["filler text " * 20] * 200 + [rhp_text] + ["filler text " * 20] * 50
+    result = read_rhp(pdf("\f".join(pages), {0: "BASIS FOR OFFER PRICE"}), COMPANY, 200)
+    assert result.document["pages_read"] == 256 and result.eps_basic == 11.2 and len(result.financials) == 3
 
 
 @pytest.mark.parametrize("data, code", [
@@ -86,6 +87,14 @@ def test_misread_market_cap_is_dropped_and_does_not_change_the_units(rhp_text):
 def test_empty_text_reads_nothing_and_does_not_crash():
     result = parse_text("")
     assert "OK" not in result.fields.values() and result.offer.total_cr is None and result.peer_median_pe is None
+
+
+def test_unpriced_rhp_gives_the_share_count_and_says_what_is_missing():
+    result = parse_text("AN OFFER FOR SALE OF UP TO 86,418,887 EQUITY SHARES AGGREGATING UP TO ₹ [●] MILLION BY THE PROMOTER")
+    assert result.offer.ofs_shares == 86_418_887 and result.offer.total_cr is None
+    assert result.fields["offer"] == "NEEDS_UPPER_BAND" and result.fields["market_cap"] == "NOT_STATED"
+    assert "Offer: needs the upper price band" in result.reason and "Market cap" not in result.reason
+    assert "86,418,887 shares" in format_rhp(result)
 
 
 def test_anchor_notice(pdf, anchor_text):

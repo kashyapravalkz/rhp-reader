@@ -27,6 +27,8 @@ class Offer:
     fresh_cr: float | None = None
     ofs_cr: float | None = None
     total_cr: float | None = None
+    fresh_shares: int | None = None  # printed when the amount is still [●]
+    ofs_shares: int | None = None
 
 
 @dataclass(frozen=True)

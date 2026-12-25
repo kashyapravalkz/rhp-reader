@@ -11,9 +11,10 @@ REASONS = {
     "SECTION_NOT_FOUND": "section not found",
     "HEADER_NOT_FOUND": "table header not recognised",
     "ROW_NOT_FOUND": "row not found",
+    "NOT_STATED": "not in the document yet",
+    "NEEDS_UPPER_BAND": "needs the upper price band",
     "UNIT_UNKNOWN": "unit (lakh / million / crore) not stated and could not be inferred",
     "UNIT_INFERRED": "unit inferred from EPS and offer size",
-    "UNIT_CORRECTED": "unit corrected by the P/E cross-check",
     "SANITY_REJECTED": "rejected by a sanity check",
 }
 
@@ -40,7 +41,7 @@ class Diagnostics:
 
     def reason(self) -> str:
         """One line for people, e.g. 'Partly read. Market cap: section not found (...).'"""
-        failed = [(field, code) for field, code in self.fields.items() if code != "OK"]
+        failed = [(field, code) for field, code in self.fields.items() if code not in ("OK", "NOT_STATED")]
         read = [field for field, code in self.fields.items() if code == "OK" and field != "document"]
         if not failed:
             return "Read." if read else "Not read yet."

@@ -120,3 +120,72 @@ def test_peer_header_without_pe_is_reported():
     d = Diagnostics()
     assert extract_peers("Comparison with listed industry peers\nName Face value EPS NAV\nA Ltd 1 2 3\n", "X", d) is None
     assert d.fields["peers"] == "HEADER_NOT_FOUND"
+
+
+REAL_LAYOUT = """Industry Peer Group P/E ratio
+Particulars Industry Peer P/E
+Highest 229.89
+Lowest 30.35
+Average 119.99
+Comparison with Listed Industry Peers
+Name of the
+company
+Revenues from
+operations
+(₹ in million)
+Face
+value
+Closing
+price per
+equity
+share (₹)
+P/E
+ratio(2)
+EPS
+(Basic)(5)(₹)
+RoNW
+(%)(3)
+Our Company 2,545.88 2.00 NA NA 0.61 19.47
+Listed Peers
+Alpha Patterns (India)
+Limited
+9,247.70 2.00 4,806.40 99.16 48.47 16.70
+Beta Value
+Housing
+Limited
+2,261.29 10.00 877.20 NA (3.90) (3.00)
+Gamma Technologies
+Limited
+8,762.00 10.00 7,027.80 229.89 30.57 12.10
+\fName of the
+company
+Revenues from
+operations
+(₹ in million)
+RoNW
+(%)(3)
+Delta Dock
+Shipbuilders Limited**
+130,063.10
+ 
+5.00 1,943.30 30.35 64.04
+ 
+NA
+Epsilon Electronics Limited 276,101.10 1.00 409.00 120.56 8.29 25.52 *
+Note: All the financial information above is on a consolidated basis and comes from the results of the peer companies.
+Zeta Limited 1.00 2.00 3.00 229.89 5.00 6.00
+"""
+
+
+def test_names_and_values_that_wrap_and_a_table_that_crosses_a_page():
+    d = Diagnostics()
+    peers = extract_peers(REAL_LAYOUT, "Example Limited", d)
+    assert [(p.name, p.pe) for p in peers] == [("Alpha Patterns (India) Limited", 99.16), ("Gamma Technologies Limited", 229.89),
+                                               ("Delta Dock Shipbuilders Limited", 30.35), ("Epsilon Electronics Limited", 120.56)]
+    assert "average matches too" in d.problems[-1]["detail"]
+
+
+def test_table_that_contradicts_the_stated_range_is_not_used():
+    d = Diagnostics()
+    peers = extract_peers(REAL_LAYOUT.replace("Lowest 30.35", "Lowest 12.00"), "Example Limited", d)
+    assert [p.name for p in peers] == ["Industry P/E (highest)", "Industry P/E (lowest)", "Industry P/E (average)"]

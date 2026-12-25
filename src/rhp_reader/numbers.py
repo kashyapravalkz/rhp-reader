@@ -13,7 +13,7 @@ def to_crore_factor(word: str) -> float:
 
 _NIL = {"-", "–", "—", "na", "n.a.", "n.a", "nil", "[●]", "●", "[•]", "•"}
 UNIT_RX = re.compile(r"(?:₹|rs\.?|inr|amount|figures|all\s+amounts?)\s*(?:are\s+)?(?:in\s+)?(?:₹|rs\.?|inr)?\s*"
-                     r"(lakhs?|lacs?|million|mn|crores?|cr\.?)(?![a-z])|\bin\s+(?:₹|rs\.?|inr)?\s*(lakhs?|lacs?|million|mn|crores?)(?![a-z])",
+                     r"(lakhs?|lacs?|millions?|mn|crores?|cr\.?)(?![a-z])|\bin\s+(?:₹|rs\.?|inr)?\s*(lakhs?|lacs?|millions?|mn|crores?)(?![a-z])",
                      re.I)
 
 
